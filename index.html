@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Matrix romántico</title>
+<style>
+  html,body{
+    height:100%;
+    margin:0;
+    background:#000;
+    overflow:hidden;
+    font-family: monospace;
+  }
+  canvas{ display:block; width:100%; height:100vh; }
+  .ui {
+    position:fixed;
+    left:16px;
+    top:16px;
+    z-index:10;
+    color:#cfcfcf;
+    font-family: Inter, system-ui, sans-serif;
+    backdrop-filter: blur(6px) saturate(1.2);
+    background: rgba(0,0,0,0.25);
+    border-radius:10px;
+    padding:10px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.6);
+  }
+  .btn{
+    display:inline-block;
+    margin-right:8px;
+    padding:6px 10px;
+    border-radius:8px;
+    cursor:pointer;
+    user-select:none;
+    background: rgba(255,255,255,0.05);
+    border:1px solid rgba(255,255,255,0.06);
+    color:#dfe;
+    font-size:14px;
+  }
+  .small { font-size:12px; color:#9fb; margin-top:6px; display:block;}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="ui">
+  <span class="btn" id="toggleRom">Romántico: ON</span>
+  <span class="btn" id="toggleHearts">Corazones: ON</span>
+  <span class="btn" id="speedDown">-</span>
+  <span class="btn" id="speedUp">+</span>
+  <div class="small">Haz click en la pantalla para un brillo extra ✨</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  let W = canvas.width = innerWidth;
+  let H = canvas.height = innerHeight;
+
+  window.addEventListener('resize', ()=> {
+    W = canvas.width = innerWidth;
+    H = canvas.height = innerHeight;
+    initColumns();
+  });
+
+  // caracteres para la lluvia
+  const baseChars = 'abcdefghijklmnopqrstuvwxyz0123456789@#$%^&*()[]{}<>\\/|';
+  const romanticWords = ['TE AMO','MI VIDA','AMOR','SIEMPRE','ERES MÍO','CORAZÓN','❤','LATIDO','SUEÑO','BESO'];
+  const heartChar = '❤';
+
+  let romanticMode = true;
+  let heartsOn = true;
+  let intensity = 1.0; // 0.5 lento, 2 rápido
+
+  // columnas
+  let fontSize = 18;
+  let columns = Math.floor(W / fontSize);
+  let drops = [];
+
+  function initColumns(){
+    fontSize = Math.max(12, Math.floor(Math.min(W, H) / 60));
+    columns = Math.floor(W / fontSize) + 2;
+    drops = new Array(columns).fill(0).map(()=> Math.floor(Math.random()*H/fontSize));
+  }
+
+  initColumns();
+
+  // helper: random
+  const rand = (a,b) => Math.floor(Math.random()*(b-a+1))+a;
+
+  let hueBase = 140; // verde matrix
+  let lastClickGlow = 0;
+
+  // animación
+  function draw(){
+    // efecto de desvanecimiento suave (trailling)
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.fillRect(0,0,W,H);
+
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textBaseline = 'top';
+
+    for(let i=0;i<columns;i++){
+      const x = i * fontSize;
+      let y = drops[i]*fontSize;
+
+      // decide si dibujar una palabra romántica en vez de un carácter
+      let drawWord = romanticMode && Math.random() < 0.007 * intensity;
+      if(drawWord){
+        const word = romanticWords[rand(0, romanticWords.length-1)];
+        // glow romántico para palabras
+        ctx.save();
+        ctx.fillStyle = `hsl(${(hueBase+20)%360}, 80%, 65%)`;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = `hsl(${(hueBase+20)%360}, 90%, 70%)`;
+        ctx.fillText(word, x, y);
+        ctx.restore();
+        // bajar más espacio cuando cae una palabra
+        drops[i] += word.length * 0.15 * intensity;
+      } else {
+        const charProb = Math.random();
+        let ch;
+        if(heartsOn && charProb < 0.04){
+          ch = heartChar;
+        } else if(romanticMode && Math.random() < 0.035){
+          // letra especial (más brillante)
+          ch = romanticWords[rand(0, romanticWords.length-1)].charAt(0);
+        } else {
+          ch = baseChars.charAt(rand(0, baseChars.length-1));
+        }
+
+        // colour: heads bright, trail dim
+        ctx.save();
+        // head
+        if(Math.random() < 0.08){
+          ctx.fillStyle = `hsl(${hueBase}, 80%, 65%)`;
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = `hsl(${hueBase}, 80%, 60%)`;
+        } else {
+          ctx.fillStyle = `hsl(${hueBase}, 70%, ${20 + Math.random()*40}%)`;
+        }
+        ctx.fillText(ch, x, y);
+        ctx.restore();
+
+        drops[i] += 1 * intensity;
+      }
+
+      // reiniciar si sale de pantalla (con probabilidad para variar)
+      if(drops[i]*fontSize > H + 50 || Math.random() > 0.9995){
+        drops[i] = 0;
+      }
+    }
+
+    // hearts flotantes opcionales (más grandes)
+    if(heartsOn && Math.random() < 0.02 * intensity){
+      spawnFloatingHeart();
+    }
+
+    // glow al hacer click
+    if(Date.now() - lastClickGlow < 700){
+      const alpha = 0.25 * (1 - (Date.now()-lastClickGlow)/700);
+      ctx.fillStyle = `rgba(255, 130, 160, ${alpha})`;
+      ctx.fillRect(0,0,W,H);
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  // floating hearts array
+  let floatingHearts = [];
+  function spawnFloatingHeart(){
+    floatingHearts.push({
+      x: rand(0, W),
+      y: H + 20,
+      size: rand(12, 36),
+      speed: 0.5 + Math.random()*1.4,
+      sway: Math.random()*1.4,
+      alpha: 0.9
+    });
+  }
+  function drawFloatingHearts(){
+    for(let i=floatingHearts.length-1;i>=0;i--){
+      const h = floatingHearts[i];
+      h.y -= h.speed * intensity;
+      h.x += Math.sin(h.y/40) * h.sway;
+      h.alpha -= 0.002 * intensity;
+      if(h.alpha <= 0 || h.y < -50) floatingHearts.splice(i,1);
+      else {
+        ctx.save();
+        ctx.translate(h.x, h.y);
+        ctx.scale(h.size/24, h.size/24);
+        ctx.globalAlpha = h.alpha;
+        // soft pink heart
+        ctx.fillStyle = `rgba(255,140,170,${0.9})`;
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = 'rgba(255,120,160,0.8)';
+        drawHeartShape(ctx, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawHeartShape(ctx, x, y){
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x - 10, y - 15, x - 36, y + 8, x, y + 30);
+    ctx.bezierCurveTo(x + 36, y + 8, x + 10, y - 15, x, y);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // wrap draw to include hearts
+  function frame(){
+    // trail done inside draw(), but we need hearts drawn after characters for layering
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(0,0,W,H);
+
+    ctx.font = `${fontSize}px monospace`;
+    ctx.textBaseline = 'top';
+
+    for(let i=0;i<columns;i++){
+      const x = i * fontSize;
+      let y = drops[i]*fontSize;
+
+      let drawWord = romanticMode && Math.random() < 0.007 * intensity;
+      if(drawWord){
+        const word = romanticWords[rand(0, romanticWords.length-1)];
+        ctx.save();
+        ctx.fillStyle = `hsl(${(hueBase+20)%360}, 80%, 65%)`;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = `hsl(${(hueBase+20)%360}, 90%, 70%)`;
+        ctx.fillText(word, x, y);
+        ctx.restore();
+        drops[i] += word.length * 0.15 * intensity;
+      } else {
+        const charProb = Math.random();
+        let ch;
+        if(heartsOn && charProb < 0.04){
+          ch = heartChar;
+        } else if(romanticMode && Math.random() < 0.035){
+          ch = romanticWords[rand(0, romanticWords.length-1)].charAt(0);
+        } else {
+          ch = baseChars.charAt(rand(0, baseChars.length-1));
+        }
+
+        ctx.save();
+        if(Math.random() < 0.08){
+          ctx.fillStyle = `hsl(${hueBase}, 80%, 65%)`;
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = `hsl(${hueBase}, 80%, 60%)`;
+        } else {
+          ctx.fillStyle = `hsl(${hueBase}, 70%, ${20 + Math.random()*40}%)`;
+        }
+        ctx.fillText(ch, x, y);
+        ctx.restore();
+
+        drops[i] += 1 * intensity;
+      }
+
+      if(drops[i]*fontSize > H + 50 || Math.random() > 0.9995) drops[i] = 0;
+    }
+
+    drawFloatingHearts();
+    requestAnimationFrame(frame);
+  }
+
+  // inicilizar loop
+  requestAnimationFrame(frame);
+
+  // UI interactions
+  document.getElementById('toggleRom').addEventListener('click', ()=>{
+    romanticMode = !romanticMode;
+    document.getElementById('toggleRom').textContent = `Romántico: ${romanticMode? 'ON':'OFF'}`;
+  });
+  document.getElementById('toggleHearts').addEventListener('click', ()=>{
+    heartsOn = !heartsOn;
+    document.getElementById('toggleHearts').textContent = `Corazones: ${heartsOn? 'ON':'OFF'}`;
+  });
+  document.getElementById('speedUp').addEventListener('click', ()=> {
+    intensity = Math.min(3, intensity + 0.25);
+  });
+  document.getElementById('speedDown').addEventListener('click', ()=> {
+    intensity = Math.max(0.4, intensity - 0.25);
+  });
+
+  // click glow
+  window.addEventListener('click', (e)=>{
+    lastClickGlow = Date.now();
+    // small burst of floating hearts where clicked
+    for(let k=0;k<3;k++){
+      floatingHearts.push({
+        x: e.clientX + rand(-60,60),
+        y: e.clientY + rand(-20,20),
+        size: rand(10,36),
+        speed: 1 + Math.random()*1.8,
+        sway: Math.random()*1.6,
+        alpha: 1
+      });
+    }
+  });
+
+  // small keyboard shortcuts
+  window.addEventListener('keydown', (ev) => {
+    if(ev.key === 'h') heartsOn = !heartsOn;
+    if(ev.key === 'r') romanticMode = !romanticMode;
+    if(ev.key === '+' || ev.key === '=') intensity = Math.min(3, intensity + 0.25);
+    if(ev.key === '-') intensity = Math.max(0.4, intensity - 0.25);
+  });
+
+  // ensure floating hearts drawn continuously (separate from draw to maintain layering)
+  (function heartsLoop(){
+    // do nothing here because frame() calls draw floating hearts already
+    requestAnimationFrame(heartsLoop);
+  })();
+
+  // small hint: adjust hue for mood
+  // puedes cambiar esta variable desde la consola: hueBase = 320 (rosa), 140 (verde), 200 (azul)
+  window.hueBase = hueBase;
+  window.toggleRomantic = () => {
+    romanticMode = !romanticMode;
+    document.getElementById('toggleRom').textContent = `Romántico: ${romanticMode? 'ON':'OFF'}`;
+  };
+
+  // re-seed initial drops on load to distribute nicely
+  for(let i=0;i<columns;i++) drops[i] = rand(0, Math.floor(H/fontSize));
+
+})();
+</script>
+</body>
+</html>
